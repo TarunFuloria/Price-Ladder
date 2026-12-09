@@ -10,7 +10,7 @@ export default function UsersPage({ currentUser }) {
   useEffect(() => {
     // Listen for real-time updates to the users collection
     const unsub = LocalDB.collection('users').orderBy('name').onSnapshot(snap => {
-      setUsers(snap.docs.map(d => d.data()));
+      setUsers(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     });
     return () => unsub();
   }, []);
@@ -23,15 +23,15 @@ export default function UsersPage({ currentUser }) {
     const pw = fd.get('password');
     const role = fd.get('role');
 
-    const existing = await LocalDB.collection('users').doc(email).get();
-    if (existing.exists) {
+    const existing = await LocalDB.collection('users').where('email', '==', email).limit(1).get();
+    if (!existing.empty) {
       return toast('A user with that email already exists.', 'error');
     }
 
     const salt = randomSalt();
     const passwordHash = await hashPassword(pw, salt);
     
-    await LocalDB.collection('users').doc(email).set({
+    await LocalDB.collection('users').add({
       email, 
       name, 
       role, 
@@ -44,24 +44,24 @@ export default function UsersPage({ currentUser }) {
     e.target.reset();
   };
 
-  const confirmDelete = async (email, role) => {
-    if (email === currentUser.email) {
+  const confirmDelete = async (user) => {
+    if (user.id === currentUser.id || user.email === currentUser.email) {
       toast("You can't remove your own account.", 'error');
       setModal(null);
       return;
     }
-    if (role === 'admin' && users.filter(u => u.role === 'admin').length <= 1) {
+    if (user.role === 'admin' && users.filter(u => u.role === 'admin').length <= 1) {
       toast('At least one admin must remain.', 'error');
       setModal(null);
       return;
     }
     
-    await LocalDB.collection('users').doc(email).delete();
+    await LocalDB.collection('users').doc(user.id).delete();
     toast('User removed.', 'success');
     setModal(null);
   };
 
-  const confirmReset = async (email) => {
+  const confirmReset = async (user) => {
     const input = document.getElementById('resetPwInput');
     const pw = input?.value;
     
@@ -71,7 +71,7 @@ export default function UsersPage({ currentUser }) {
     
     const salt = randomSalt();
     const passwordHash = await hashPassword(pw, salt);
-    await LocalDB.collection('users').doc(email).update({ salt, passwordHash });
+    await LocalDB.collection('users').doc(user.id).update({ salt, passwordHash });
     
     toast('Password reset successfully.', 'success');
     setModal(null);
@@ -119,8 +119,8 @@ export default function UsersPage({ currentUser }) {
                 <tr className="empty-row"><td colSpan="4">Loading...</td></tr>
               ) : (
                 users.map(u => (
-                  <tr key={u.email}>
-                    <td>{u.name} {u.email === currentUser.email && <span className="small-note">(you)</span>}</td>
+                  <tr key={u.id || u.email}>
+                    <td>{u.name} {(u.id === currentUser.id || u.email === currentUser.email) && <span className="small-note">(you)</span>}</td>
                     <td className="mono">{u.email}</td>
                     <td><span className={`badge ${u.role === 'admin' ? 'badge-admin' : 'badge-team'}`}>{u.role}</span></td>
                     <td>
@@ -143,7 +143,7 @@ export default function UsersPage({ currentUser }) {
           title={`Remove ${modal.user.email}?`}
           hint="They will no longer be able to sign in."
           confirmText="Remove"
-          onConfirm={() => confirmDelete(modal.user.email, modal.user.role)}
+          onConfirm={() => confirmDelete(modal.user)}
           onCancel={() => setModal(null)}
         />
       )}
@@ -155,7 +155,7 @@ export default function UsersPage({ currentUser }) {
           hint={`Set a new password for ${modal.user.email}.`}
           confirmText="Save"
           danger={false}
-          onConfirm={() => confirmReset(modal.user.email)}
+          onConfirm={() => confirmReset(modal.user)}
           onCancel={() => setModal(null)}
         >
           <div className="field">

@@ -38,7 +38,8 @@ function Shell({ user, onLogout, onUpdateUser }) {
   const handleAgreePrivacy = async () => {
     const now = new Date().toISOString();
     try {
-      await LocalDB.collection('users').doc(user.email).update({
+      const userId = user.id;
+      await LocalDB.collection('users').doc(userId).update({
         privacyPolicyAgreed: true,
         privacyPolicyAgreedAt: now
       });
@@ -68,14 +69,14 @@ function Shell({ user, onLogout, onUpdateUser }) {
     
     if (!next || next.length < 6) return toast('New password needs at least 6 characters.', 'error');
     
-    const snap = await LocalDB.collection('users').doc(user.email).get();
+    const snap = await LocalDB.collection('users').doc(user.id).get();
     const u = snap.data();
     const curHash = await hashPassword(cur, u.salt);
     if (curHash !== u.passwordHash) return toast('Current password is wrong.', 'error');
     
     const salt = randomSalt();
     const passwordHash = await hashPassword(next, salt);
-    await LocalDB.collection('users').doc(user.email).update({ salt, passwordHash });
+    await LocalDB.collection('users').doc(user.id).update({ salt, passwordHash });
     toast('Password updated.', 'success');
     setShowChangePw(false);
   };
@@ -147,51 +148,95 @@ function Shell({ user, onLogout, onUpdateUser }) {
 function AuthWall({ onLogin }) {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
   const toast = useToast();
 
   useEffect(() => {
-    LocalDB.collection('users').limit(1).get().then(snap => {
-      if (snap.empty) setNeedsSetup(true);
-      else {
-        const session = JSON.parse(localStorage.getItem(SESSION_KEY));
-        if (session?.email) {
-          LocalDB.collection('users').doc(session.email).get().then(uSnap => {
-            if (uSnap.exists) onLogin(uSnap.data());
-          });
+    let active = true;
+    (async () => {
+      try {
+        const snap = await LocalDB.collection('users').limit(1).get();
+        if (!active) return;
+        if (snap.empty) {
+          setNeedsSetup(true);
+        } else {
+          setNeedsSetup(false);
+          const session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+          if (session?.id || session?.email) {
+            let uSnap = session.id ? await LocalDB.collection('users').doc(session.id).get() : null;
+            if (!uSnap?.exists && session.email) {
+              const byEmail = await LocalDB.collection('users').where('email', '==', session.email).limit(1).get();
+              if (!byEmail.empty) uSnap = byEmail.docs[0];
+            }
+            if (active && uSnap?.exists) {
+              const loggedInUser = { id: uSnap.id, ...uSnap.data() };
+              localStorage.setItem(SESSION_KEY, JSON.stringify({ id: loggedInUser.id, email: loggedInUser.email }));
+              onLogin(loggedInUser);
+            }
+          }
         }
+        if (active) setLoadError('');
+      } catch (err) {
+        if (active) setLoadError(err?.message || 'Unable to reach the backend server.');
+      } finally {
+        if (active) setLoading(false);
       }
-      setLoading(false);
-    });
-  }, [onLogin]);
+    })();
+    return () => { active = false; };
+  }, [onLogin, retryCount]);
+
+  const handleRetry = () => {
+    setLoading(true);
+    setLoadError('');
+    setRetryCount(c => c + 1);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const email = fd.get('email').trim().toLowerCase();
     const pw = fd.get('password');
-    
-    if (needsSetup) {
-      if (pw !== fd.get('password2')) return toast('Passwords do not match', 'error');
-      const salt = randomSalt();
-      const passwordHash = await hashPassword(pw, salt);
-      const user = { email, name: fd.get('name'), role: 'admin', salt, passwordHash };
-      await LocalDB.collection('users').doc(email).set(user);
-      await LocalDB.doc('config/formula').set({ pct1: 0, pct2: 0, pctFloor: 0, currency: '₹' });
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ email }));
-      onLogin(user);
-      toast('Admin created', 'success');
-    } else {
-      const snap = await LocalDB.collection('users').doc(email).get();
-      if (!snap.exists) return toast('No account found', 'error');
-      const u = snap.data();
-      const hash = await hashPassword(pw, u.salt);
-      if (hash !== u.passwordHash) return toast('Wrong password', 'error');
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ email }));
-      onLogin(u);
+
+    try {
+      if (needsSetup) {
+        if (pw !== fd.get('password2')) return toast('Passwords do not match', 'error');
+        const salt = randomSalt();
+        const passwordHash = await hashPassword(pw, salt);
+        const userPayload = { email, name: fd.get('name').trim(), role: 'admin', salt, passwordHash, createdAt: new Date().toISOString() };
+        const docRef = await LocalDB.collection('users').add(userPayload);
+        const user = { id: docRef.id, ...userPayload };
+        await LocalDB.doc('config/formula').set({ pct1: 0, pct2: 0, pctFloor: 0, currency: '₹' });
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ id: user.id, email: user.email }));
+        onLogin(user);
+        toast('Admin created', 'success');
+      } else {
+        const snap = await LocalDB.collection('users').where('email', '==', email).limit(1).get();
+        if (snap.empty) return toast('No account found', 'error');
+        const uDoc = snap.docs[0];
+        const u = { id: uDoc.id, ...uDoc.data() };
+        const hash = await hashPassword(pw, u.salt);
+        if (hash !== u.passwordHash) return toast('Wrong password', 'error');
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ id: u.id, email: u.email }));
+        onLogin(u);
+      }
+    } catch (err) {
+      toast(err?.message || 'Unable to complete request.', 'error');
     }
   };
 
   if (loading) return <div className="center-screen"><div className="fatal"><h1>Loading...</h1></div></div>;
+  if (loadError) {
+    return (
+      <div className="center-screen">
+        <div className="fatal">
+          <h1>Connection Error</h1>
+          <p>{loadError}</p>
+          <button className="btn" onClick={handleRetry}>Retry</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="center-screen">

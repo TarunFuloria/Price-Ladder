@@ -77,14 +77,55 @@ export const LocalDB = (() => {
   }
 
   class Col {
-    constructor(name) { this.name = name; }
+    constructor(name, queryOpts = {}) {
+      this.name = name;
+      this._filters = queryOpts.filters || [];
+      this._order = queryOpts.order || null;
+      this._limit = queryOpts.limit ?? null;
+    }
+
+    _clone(patch) {
+      return new Col(this.name, {
+        filters: this._filters,
+        order: this._order,
+        limit: this._limit,
+        ...patch
+      });
+    }
+
+    _applyQuery(arr) {
+      let result = arr;
+      if (this._filters.length > 0) {
+        result = result.filter(item =>
+          this._filters.every(({ field, op, value }) => {
+            const actual = item.data?.[field];
+            if (op === '==') return actual === value;
+            return true;
+          })
+        );
+      }
+      if (this._order) {
+        const { field, dir } = this._order;
+        result = [...result].sort((a, b) => {
+          const fa = a.data?.[field];
+          const fb = b.data?.[field];
+          if (fa < fb) return dir === 'desc' ? 1 : -1;
+          if (fa > fb) return dir === 'desc' ? -1 : 1;
+          return 0;
+        });
+      }
+      if (typeof this._limit === 'number' && this._limit > 0) {
+        result = result.slice(0, this._limit);
+      }
+      return result;
+    }
     
     doc(id) { return new Doc(this.name, id); }
     
     async get() {
       const res = await fetch(`${API_URL}/${this.name}`);
       const arr = await res.json();
-      return makeQuerySnap(arr);
+      return makeQuerySnap(this._applyQuery(arr));
     }
     
     async add(v) {
@@ -92,46 +133,21 @@ export const LocalDB = (() => {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v)
       });
       const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to add document.');
       await notifyListeners(this.name);
       return this.doc(json.id);
     }
+
+    where(field, op, value) {
+      return this._clone({ filters: [...this._filters, { field, op, value }] });
+    }
     
-    limit() { return this; }
+    limit(n) {
+      return this._clone({ limit: n });
+    }
     
-    orderBy(field, dir='asc') {
-      const sortFn = (arr) => arr.sort((a,b) => {
-        let fa = a.data[field], fb = b.data[field];
-        if (fa < fb) return dir==='desc' ? 1 : -1;
-        if (fa > fb) return dir==='desc' ? -1 : 1;
-        return 0;
-      });
-      
-      const self = this;
-      return {
-        get: async () => {
-          const snap = await self.get();
-          return makeQuerySnap(sortFn(snap.docs.map(d => ({ id: d.id, data: d.data() }))));
-        },
-        limit: function() { return this; },
-        onSnapshot: (cb, err) => {
-          let active = true;
-          const fetchAndEmit = async () => {
-            if (!active) return;
-            try {
-              const snap = await self.get();
-              if (active) cb(makeQuerySnap(sortFn(snap.docs.map(d => ({ id: d.id, data: d.data() })))));
-            } catch(e) { if (err && active) err(e); }
-          };
-          const unregister = registerListener(self.name, fetchAndEmit);
-          const poll = async () => {
-            if (!active) return;
-            await fetchAndEmit();
-            if (active) setTimeout(poll, 3000);
-          };
-          poll();
-          return () => { active = false; unregister(); };
-        }
-      };
+    orderBy(field, dir = 'asc') {
+      return this._clone({ order: { field, dir } });
     }
     
     onSnapshot(cb, err) {
