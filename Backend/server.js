@@ -26,6 +26,15 @@ const deletedDocumentSchema = new mongoose.Schema({
   originalCollection: { type: String }
 }, { strict: false, versionKey: false });
 
+// User Schema uses default MongoDB Auto-ObjectIDs (email is stored as a normal field)
+const userSchema = new mongoose.Schema({}, { strict: false, versionKey: false });
+
+// Deleted User Schema (auto-expires after 4 weeks)
+const deletedUserSchema = new mongoose.Schema({
+  deletedAt: { type: Date, default: Date.now, expires: ONE_MONTH_SECONDS },
+  originalCollection: { type: String }
+}, { strict: false, versionKey: false });
+
 // History Schema uses default Auto-ObjectIDs
 const historySchema = new mongoose.Schema({}, { strict: false, versionKey: false });
 
@@ -48,7 +57,7 @@ const DeleteQueue = mongoose.model('DeleteQueue', deleteQueueSchema, 'delete_que
 
 // Dynamic model registry (Active collections)
 const models = {
-  users: mongoose.model('User', documentSchema, 'users'),
+  users: mongoose.model('User', userSchema, 'users'),
   items: mongoose.model('Item', documentSchema, 'items'),
   quotes: mongoose.model('Quote', documentSchema, 'quotes'),
   config: mongoose.model('Config', documentSchema, 'config'),
@@ -57,7 +66,7 @@ const models = {
 
 // Deleted backup model registry (deleted_<collectionName>)
 const deletedModels = {
-  users: mongoose.model('DeletedUser', deletedDocumentSchema, 'deleted_users'),
+  users: mongoose.model('DeletedUser', deletedUserSchema, 'deleted_users'),
   items: mongoose.model('DeletedItem', deletedDocumentSchema, 'deleted_items'),
   quotes: mongoose.model('DeletedQuote', deletedDocumentSchema, 'deleted_quotes'),
   config: mongoose.model('DeletedConfig', deletedDocumentSchema, 'deleted_config'),
@@ -257,9 +266,37 @@ const reconcileDeletedData = async () => {
   }
 };
 
+/**
+ * Migrates any legacy user records whose _id is a string (e.g. an email address)
+ * to use a standard MongoDB ObjectId while preserving the email field.
+ */
+const migrateLegacyUserIds = async () => {
+  for (const Model of [models.users, deletedModels.users]) {
+    const docs = await Model.collection.find({}).toArray();
+    for (const doc of docs) {
+      const isObjectId = doc._id instanceof mongoose.Types.ObjectId || doc._id?._bsontype === 'ObjectId';
+      if (isObjectId) continue;
+
+      const legacyId = doc._id;
+      const newId = new mongoose.Types.ObjectId();
+      const { _id: _ignoredId, ...rest } = doc;
+      const migrated = {
+        ...rest,
+        _id: newId,
+        email: rest.email || (typeof legacyId === 'string' ? legacyId.trim().toLowerCase() : rest.email)
+      };
+
+      await Model.collection.insertOne(migrated);
+      await Model.collection.deleteOne({ _id: legacyId });
+      console.log(`[Migration] Converted legacy _id "${legacyId}" in ${Model.collection.name} to ObjectId("${newId}")`);
+    }
+  }
+};
+
 mongoose.connect(MONGO_URI)
   .then(async () => {
     console.log('Connected to MongoDB');
+    await migrateLegacyUserIds();
     await reconcileDeletedData();
     // Run storage cleanup check every 12 hours in addition to MongoDB's TTL index
     setInterval(purgeOldDeletedData, 12 * 60 * 60 * 1000);
@@ -307,6 +344,10 @@ app.get('/api/:collection/:id', async (req, res) => {
     const docId = req.params.id;
     const Model = getModel(colName);
 
+    if (Model.schema.path('_id')?.instance === 'ObjectId' && !mongoose.Types.ObjectId.isValid(docId)) {
+      return res.json({ exists: false, id: docId });
+    }
+
     // Parallel check against deleted_<collection> if reading from an active collection
     if (models[colName] && deletedModels[colName]) {
       const [doc, isDeleted] = await Promise.all([
@@ -327,13 +368,24 @@ app.get('/api/:collection/:id', async (req, res) => {
   }
 });
 
-// POST to collection (auto-generate ID, primarily for history)
+// POST to collection (auto-generate ObjectId, e.g. for users and history)
 app.post('/api/:collection', async (req, res) => {
   try {
-    const Model = getModel(req.params.collection);
-    const doc = new Model(req.body);
+    const colName = req.params.collection;
+    const Model = getModel(colName);
+    const payload = { ...req.body };
+
+    if (colName === 'users' && payload.email) {
+      payload.email = String(payload.email).trim().toLowerCase();
+      const duplicate = await Model.exists({ email: payload.email });
+      if (duplicate) {
+        return res.status(400).json({ error: 'A user with that email already exists.' });
+      }
+    }
+
+    const doc = new Model(payload);
     await doc.save();
-    res.json({ success: true, id: doc._id });
+    res.json({ success: true, id: String(doc._id) });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
