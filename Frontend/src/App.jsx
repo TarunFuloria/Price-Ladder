@@ -14,6 +14,7 @@ function Shell({ user, onLogout, onUpdateUser }) {
   const [tab, setTab] = useState('prices');
   const [showChangePw, setShowChangePw] = useState(false);
   const [showViewPrivacyModal, setShowViewPrivacyModal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Check if user has already agreed (in DB user profile or in localStorage)
   const isAgreed = Boolean(
@@ -85,21 +86,35 @@ function Shell({ user, onLogout, onUpdateUser }) {
     <div className="app">
       <div className="topbar">
         <div className="brand"><span className="brand-mark">PL</span> Price Ladder</div>
+        <div className="topbar-mobile-right">
+          <span className={`role-badge ${isAdmin ? 'badge-admin' : ''}`}>{isAdmin ? 'Admin' : 'Team'}</span>
+          <button
+            type="button"
+            className="menu-toggle"
+            aria-expanded={mobileMenuOpen}
+            aria-label="Toggle account menu"
+            onClick={() => setMobileMenuOpen(prev => !prev)}
+          >
+            {mobileMenuOpen ? '✕' : '☰'}
+          </button>
+        </div>
         {isAdmin && (
           <div className="tabs">
-            <div className={`tab ${tab === 'prices' ? 'active' : ''}`} onClick={() => setTab('prices')}>Price List</div>
-            <div className={`tab ${tab === 'users' ? 'active' : ''}`} onClick={() => setTab('users')}>Manage Users</div>
-            <div className={`tab ${tab === 'formula' ? 'active' : ''}`} onClick={() => setTab('formula')}>Formula & Items</div>
-            <div className={`tab ${tab === 'backup' ? 'active' : ''}`} onClick={() => setTab('backup')}>Backup & Restore</div>
+            <div className={`tab ${tab === 'prices' ? 'active' : ''}`} onClick={() => { setTab('prices'); setMobileMenuOpen(false); }}>Price List</div>
+            <div className={`tab ${tab === 'users' ? 'active' : ''}`} onClick={() => { setTab('users'); setMobileMenuOpen(false); }}>Manage Users</div>
+            <div className={`tab ${tab === 'formula' ? 'active' : ''}`} onClick={() => { setTab('formula'); setMobileMenuOpen(false); }}>Formula & Items</div>
+            <div className={`tab ${tab === 'backup' ? 'active' : ''}`} onClick={() => { setTab('backup'); setMobileMenuOpen(false); }}>Backup & Restore</div>
           </div>
         )}
         <div className="spacer"></div>
-        <div className="who">
-          <span className={`role-badge ${isAdmin ? 'badge-admin' : ''}`}>{isAdmin ? 'Admin' : 'Team'}</span>
-          <span>{user.name}</span>
-          <button className="link-btn" onClick={() => setShowChangePw(true)}>Change password</button>
-          <button className="link-btn" onClick={() => setShowViewPrivacyModal(true)}>Privacy Policy</button>
-          <button className="btn btn-ghost btn-sm" onClick={onLogout}>Log out</button>
+        <div className={`who ${mobileMenuOpen ? 'open' : ''}`}>
+          <span className={`role-badge desktop-role-badge ${isAdmin ? 'badge-admin' : ''}`}>{isAdmin ? 'Admin' : 'Team'}</span>
+          <span className="who-name">{user.name}</span>
+          <div className="who-actions">
+            <button className="link-btn" onClick={() => { setShowChangePw(true); setMobileMenuOpen(false); }}>Change password</button>
+            <button className="link-btn" onClick={() => { setShowViewPrivacyModal(true); setMobileMenuOpen(false); }}>Privacy Policy</button>
+            <button className="btn btn-ghost btn-sm" onClick={onLogout}>Log out</button>
+          </div>
         </div>
       </div>
       <div className="content">

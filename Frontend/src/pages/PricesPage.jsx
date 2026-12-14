@@ -79,7 +79,7 @@ export default function PricesPage({ role }) {
               />
             </div>
             {allCategories.length > 0 && (
-              <div style={{ minWidth: '180px' }}>
+              <div className="filter-select-wrap" style={{ minWidth: '180px' }}>
                 <select 
                   value={categoryFilter} 
                   onChange={e => { setCategoryFilter(e.target.value); setCurrentPage(1); }}

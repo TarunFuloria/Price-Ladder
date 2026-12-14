@@ -45,6 +45,10 @@
 
 *{box-sizing:border-box;}
 
+html, body{
+  overflow-x:clip;
+}
+
 body{
   background:
     linear-gradient(var(--bg-grid) 1px, transparent 1px) 0 0/32px 32px,
@@ -152,16 +156,25 @@ input, select{font-family:inherit; font-size:inherit;}
   background:var(--surface);
   border-bottom:1px solid var(--border);
   display:flex; align-items:center; gap:20px;
-  padding:0 20px;
-  height:58px;
-  position:sticky; top:0; z-index:10;
+  padding:8px 16px;
+  min-height:58px;
+  position:-webkit-sticky;
+  position:sticky; top:0; z-index:30;
 }
-.brand{display:flex; align-items:center; gap:9px; font-family:var(--font-head); font-weight:700; font-size:16px;}
+.brand{display:flex; align-items:center; gap:9px; font-family:var(--font-head); font-weight:700; font-size:16px; white-space:nowrap; flex-shrink:0;}
 .brand-mark{
   width:26px; height:26px; border-radius:6px;
   background:var(--accent); color:var(--accent-ink);
   display:flex; align-items:center; justify-content:center;
   font-family:var(--font-mono); font-size:12px; font-weight:700;
+  flex-shrink:0;
+}
+.topbar-mobile-right{display:none; align-items:center; gap:8px; margin-left:auto; flex-shrink:0;}
+.menu-toggle{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:34px; height:34px; border-radius:8px;
+  border:1px solid var(--border); background:var(--surface-2); color:var(--ink);
+  font-size:15px; line-height:1; cursor:pointer;
 }
 .tabs{display:flex; gap:2px; margin-left:8px;}
 .tab{
@@ -172,17 +185,23 @@ input, select{font-family:inherit; font-size:inherit;}
   font-size:13px;
   cursor:pointer;
   border:1px solid transparent;
+  white-space:nowrap;
+  flex-shrink:0;
 }
 .tab:hover{color:var(--ink);}
 .tab.active{background:var(--accent-soft); color:var(--accent); }
 .spacer{flex:1;}
-.who{display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--ink-muted);}
+.who{display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--ink-muted); flex-shrink:0;}
+.who-name{white-space:nowrap;}
+.who-actions{display:flex; align-items:center; gap:10px; flex-wrap:nowrap;}
+.who .link-btn, .who .btn{white-space:nowrap;}
 .role-badge{
   font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em;
   padding:3px 7px; border-radius:5px; background:var(--surface-2); border:1px solid var(--border);
+  white-space:nowrap; flex-shrink:0;
 }
 
-.content{flex:1; padding:28px 20px 60px; max-width:1000px; margin:0 auto; width:100%;}
+.content{flex:1; padding:24px 16px 52px; width:100%; min-width:0;}
 .page-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:18px; flex-wrap:wrap;}
 .page-head h2{font-size:20px; margin:0;}
 .page-sub{color:var(--ink-muted); font-size:12.5px; margin-top:2px;}
@@ -209,12 +228,13 @@ th{
   color:var(--ink-muted); font-weight:600;
   padding:10px 20px; border-bottom:1px solid var(--border);
   background:var(--surface-2);
+  white-space:nowrap;
 }
 td{padding:13px 20px; border-bottom:1px solid var(--border); font-size:13.5px;}
 tr:last-child td{border-bottom:none;}
 .num-col{text-align:right; font-family:var(--font-mono); font-variant-numeric:tabular-nums;}
 .floor-cell{background:var(--floor-soft); color:var(--floor); font-weight:600; border-radius:6px;}
-.table-scroll{overflow-x:auto;}
+.table-scroll{overflow-x:auto; -webkit-overflow-scrolling:touch; max-width:100%;}
 .search-bar{
   position:relative; margin-bottom:16px; max-width:340px;
 }
@@ -383,11 +403,56 @@ tr:last-child td{border-bottom:none;}
 .page-btn:disabled{opacity:0.35; cursor:not-allowed;}
 .page-ellipsis{padding:0 3px; color:var(--ink-muted); font-size:12px;}
 
-@media (max-width: 620px){
-  .form-grid, .form-grid-4, .form-grid-5{grid-template-columns:1fr;}
-  .pct-grid{grid-template-columns:1fr;}
-  .topbar{padding:0 12px; gap:10px;}
-  .tabs{overflow-x:auto;}
-  .content{padding:20px 12px 40px;}
-  .pagination-bar{flex-direction:column; align-items:flex-start; gap:10px;}
+@media (min-width: 1024px){
+  .topbar{padding-left:80px; padding-right:80px;}
+  .content{padding:28px 80px 60px;}
+}
+
+@media (max-width: 1140px){
+  .topbar{padding-top:10px; padding-bottom:10px; gap:10px 14px; flex-wrap:wrap;}
+  .spacer{display:none;}
+  .who{margin-left:auto; flex-wrap:wrap; justify-content:flex-end; gap:8px 12px;}
+  .tabs{
+    order:3; width:100%; margin-left:0;
+    padding-top:8px; border-top:1px solid var(--border);
+    overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none;
+  }
+  .tabs::-webkit-scrollbar{display:none;}
+}
+
+@media (max-width: 960px){
+  .form-grid-5{grid-template-columns:repeat(2, minmax(0, 1fr));}
+  .form-grid-4{grid-template-columns:repeat(2, minmax(0, 1fr));}
+}
+
+@media (max-width: 640px){
+  .topbar{padding:10px 16px; gap:8px;}
+  .topbar-mobile-right{display:flex;}
+  .desktop-role-badge{display:none;}
+  .who{
+    display:none; order:2; width:100%; margin-left:0;
+    padding:10px 0 4px; border-top:1px solid var(--border);
+    justify-content:space-between; align-items:center; gap:10px;
+  }
+  .who.open{display:flex; flex-wrap:wrap;}
+  .who-actions{flex-wrap:wrap; gap:8px 12px;}
+  .row-2, .form-grid, .form-grid-4, .form-grid-5, .pct-grid{grid-template-columns:1fr;}
+  .content{padding:16px 16px 44px;}
+  .page-head{gap:8px; margin-bottom:14px;}
+  .page-head h2{font-size:18px;}
+  .card-head, .card-pad{padding:14px;}
+  th, td{padding:10px 12px; font-size:12.5px;}
+  .search-bar{max-width:none; width:100%; min-width:0 !important;}
+  .filter-select-wrap{width:100%; min-width:0 !important;}
+  .center-screen{padding:16px;}
+  .auth-card{padding:24px 18px 20px;}
+  .modal-overlay{padding:12px;}
+  .modal{padding:18px; max-height:calc(100dvh - 24px); overflow-y:auto;}
+  .modal-actions{flex-wrap:wrap;}
+  .privacy-scroll{max-height:45dvh; padding:12px;}
+  .toast-wrap{left:12px; right:12px; top:12px;}
+  .toast{max-width:100%;}
+  .pagination-bar{padding:12px 14px; flex-direction:column; align-items:stretch; gap:10px;}
+  .pagination-right{justify-content:space-between; width:100%;}
+  .pagination-nav{flex-wrap:wrap;}
 }

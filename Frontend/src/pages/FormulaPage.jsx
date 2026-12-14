@@ -651,7 +651,7 @@ export default function FormulaPage() {
 
             {/* Currency Symbol and Category Name Input with Suggestions */}
             <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', marginTop: '4px', flexWrap: 'wrap' }}>
-              <div className="field" style={{ margin: 0, width: '140px' }}>
+              <div className="field" style={{ margin: 0, width: '140px', flex: '0 1 140px' }}>
                 <label>Currency symbol</label>
                 <input 
                   name="currency" 
@@ -660,7 +660,7 @@ export default function FormulaPage() {
                   onChange={e => setCurrencySymbol(e.target.value)} 
                 />
               </div>
-              <div className="field" style={{ margin: 0, position: 'relative', flex: 1, minWidth: '240px' }} ref={categoryInputRef}>
+              <div className="field" style={{ margin: 0, position: 'relative', flex: '1 1 200px', minWidth: 0 }} ref={categoryInputRef}>
                 <label>Category Name</label>
                 <div className="category-search-wrap">
                   <input 
@@ -839,7 +839,7 @@ export default function FormulaPage() {
                 onChange={e => { setSearch(e.target.value); setCurrentPage(1); }} 
               />
             </div>
-            <div style={{ minWidth: '180px' }}>
+            <div className="filter-select-wrap" style={{ minWidth: '180px' }}>
               <select 
                 value={tableCategoryFilter} 
                 onChange={e => { setTableCategoryFilter(e.target.value); setCurrentPage(1); }}
@@ -1015,7 +1015,7 @@ export default function FormulaPage() {
                 placeholder="Paste public Google Sheet link (e.g. https://docs.google.com/spreadsheets/d/...)"
                 value={sheetUrl}
                 onChange={e => setSheetUrl(e.target.value)}
-                style={{ flex: 1, minWidth: '240px', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--surface)', color: 'var(--ink)', outline: 'none' }}
+                style={{ flex: '1 1 200px', minWidth: 0, padding: '9px 12px', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--surface)', color: 'var(--ink)', outline: 'none' }}
               />
               <button 
                 type="button" 
